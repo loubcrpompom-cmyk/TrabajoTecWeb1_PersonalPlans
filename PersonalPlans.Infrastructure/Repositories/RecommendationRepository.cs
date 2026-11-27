@@ -9,8 +9,15 @@ public class RecommendationRepository : BaseRepository<Recommendation>, IRecomme
 {
     public RecommendationRepository(PersonalPlansContext context) : base(context)
     {
+        
     }
 
+    public async Task<int> CountByUserAndDateAsync(int userId, DateTime date)
+{
+    return await _dbSet.CountAsync(r =>
+        r.UserId == userId &&
+        r.CreatedAt.Date == date.Date);
+}
     public async Task<IEnumerable<Recommendation>> GetByUserIdAsync(int userId)
     {
         return await _dbSet

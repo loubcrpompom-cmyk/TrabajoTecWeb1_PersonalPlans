@@ -9,25 +9,40 @@ namespace PersonalPlans.Services.Services;
 
 public class RecommendationService : IRecommendationService
 {
-    private readonly IBaseRepository<Recommendation> _recommendations;
-    private readonly IBaseRepository<Activity> _activities;
-    private readonly IBaseRepository<Rating> _ratings;
+    private readonly IUnitOfWork _unitOfWork;
+    private IRecommendationRepository _recommendations => _unitOfWork.RecommendationRepository;
+    private IActivityRepository _activities => _unitOfWork.ActivityRepository;
+    private IRatingRepository _ratings => _unitOfWork.RatingRepository;
+
+    
+    
+    
     private readonly IMapper _mapper;
 
-    public RecommendationService(
-        IBaseRepository<Recommendation> recommendations,
-        IBaseRepository<Activity> activities,
-        IBaseRepository<Rating> ratings,
+    public RecommendationService(IUnitOfWork unitOfWork, 
         IMapper mapper)
     {
-        _recommendations = recommendations;
-        _activities = activities;
-        _ratings = ratings;
+        _unitOfWork = unitOfWork;
+        
+        
+        
         _mapper = mapper;
     }
 
     public async Task<RecommendationDTO> GenerateAsync(int userId, RecommendationDTO c)
     {
+ 
+
+       var recommendationsToday =  await _recommendations.CountByUserAndDateAsync(
+        userId, DateTime.UtcNow.Date);
+
+     if (recommendationsToday >= 20)
+{
+    throw new BusinessException(
+        "Has alcanzado el limite de 20 recomendaciones por día. Intenta nuevamente.",
+        HttpStatusCode.BadRequest);
+}
+
         if (c.Budget < 0 || c.Budget > 10000)
         {
             throw new BusinessException("Budget must be between Bs 0 and Bs 10000.");
@@ -125,14 +140,14 @@ public class RecommendationService : IRecommendationService
         }
 
         var saved = await _recommendations.CreateAsync(rec);
+        await _unitOfWork.SaveChangesAsync();
         var hydrated = await _recommendations.GetByIdAsync(saved.Id) ?? saved;
         return _mapper.Map<RecommendationDTO>(hydrated);
     }
 
     public async Task<IEnumerable<RecommendationDTO>> GetHistoryAsync(int userId)
     {
-        var all = await _recommendations.GetAllAsync();
-        var history = all.Where(r => r.UserId == userId);
+        var history = await _recommendations.GetByUserIdAsync(userId);
         return _mapper.Map<IEnumerable<RecommendationDTO>>(history);
     }
 
